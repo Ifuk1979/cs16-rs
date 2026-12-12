@@ -1424,10 +1424,11 @@ impl Cs16App {
     /// `DialogServerPassword` for a password-protected server picked in the Server Browser.
     fn service_server_browser(&mut self) {
         // CN build: wire the server browser to the `master_server` cvar (was hardcoded
-        // to 127.0.0.1:27010 in the UI and never read the cvar).
-        let master = self.cvars.get_str("master_server").trim().to_string();
-        if !master.is_empty() {
-            self.menu_ui.server_browser.master_addr = master;
+        // to 127.0.0.1:27010 in the UI and never read the cvar). Runs every frame, so
+        // only allocate when the value actually changed.
+        let master = self.cvars.get_str("master_server").trim();
+        if !master.is_empty() && self.menu_ui.server_browser.master_addr != master {
+            self.menu_ui.server_browser.master_addr = master.to_string();
         }
         if !self.favorites_loaded {
             self.favorites_loaded = true;

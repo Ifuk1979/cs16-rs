@@ -3,6 +3,7 @@
 //! (`yres` resolution tiers).
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use ab_glyph::{Font, FontArc, PxScale, ScaleFont};
 use cs_vfs::Vfs;
@@ -379,7 +380,11 @@ pub fn retail_font_metrics(family: &str, bold: bool) -> Option<RetailFontMetrics
 #[derive(Clone)]
 pub struct VguiTrueTypeFont {
     font: FontArc,
-    raw: Vec<u8>,
+    // CN build: Arc so Clone is cheap. This struct is cloned on every
+    // fallback-text measure/paint (several times per HUD string per frame);
+    // with the embedded 16 MB CJK font in a plain Vec, each clone copied the
+    // whole font and in-game FPS collapsed to single digits.
+    raw: Arc<[u8]>,
     native_bold: bool,
     target_metrics: Option<RetailFontMetrics>,
 }
@@ -394,7 +399,7 @@ impl VguiTrueTypeFont {
             .is_some_and(|os2| os2.us_weight_class() >= 600);
         Ok(Self {
             font,
-            raw: bytes,
+            raw: Arc::from(bytes),
             native_bold,
             target_metrics: None,
         })

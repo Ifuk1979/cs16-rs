@@ -117,23 +117,42 @@ fn with_atlas_for_ctx<R>(
 /// GDI cell height (`tall` = ascent + descent, `Surface::GetFontTall`), whereas the old egui
 /// sizes were em sizes; the cell height for a given em comes from the loaded face's own metrics
 /// (Tahoma is 1.207 em, Courier New 1.133 em, ...), not a guessed constant.
+thread_local! {
+    /// CN build: `tall_scale` cache keyed by (size bits, mono). It is recomputed
+    /// for every HUD string measure/paint; the value only depends on the loaded
+    /// face, so cache it and drop the cache in `configure`/`clear`.
+    static TALL_SCALE_CACHE: RefCell<Vec<(u32, bool, f32)>> = const { RefCell::new(Vec::new()) };
+}
+
 fn tall_scale(
     atlas: &mut VguiFontAtlas,
     fonts: &SchemeFontSet,
     vfs: Option<&Vfs>,
     font: FontSpec,
 ) -> f32 {
+    let key = (font.size.to_bits(), font.mono);
+    if let Some(scale) = TALL_SCALE_CACHE.with(|c| {
+        c.borrow()
+            .iter()
+            .find(|(bits, mono, _)| *bits == key.0 && *mono == key.1)
+            .map(|(_, _, scale)| *scale)
+    }) {
+        return scale;
+    }
     let cell = atlas
         .cell_height_for_ppem(vfs, fonts, "fallback", font.name(), 720, font.size)
         // No resolvable face: the Tahoma ratio keeps the last-resort layout plausible.
         .unwrap_or(font.size * 1.207);
-    (cell / BASE_TALL).max(0.25)
+    let scale = (cell / BASE_TALL).max(0.25);
+    TALL_SCALE_CACHE.with(|c| c.borrow_mut().push((key.0, key.1, scale)));
+    scale
 }
 
 /// Gives the fallback atlas the mounted game files and the scheme's custom font files, so the
 /// scheme faces (`resource/*.ttf`, needed on wasm where no system fonts exist) resolve. Called
 /// by [`VguiRuntime::load_scheme_fonts`](super::VguiRuntime::load_scheme_fonts).
 pub fn configure(vfs: Option<&Vfs>, scheme: &SchemeFontSet) {
+    TALL_SCALE_CACHE.with(|c| c.borrow_mut().clear());
     STATE.with(|s| {
         let state = &mut *s.borrow_mut();
         state.vfs = vfs.cloned();
@@ -148,6 +167,7 @@ pub fn configure(vfs: Option<&Vfs>, scheme: &SchemeFontSet) {
 /// Drops every cached glyph tier and texture (GPU backend / egui context rebuilds), see
 /// [`VguiRuntime::invalidate_cache`](super::VguiRuntime::invalidate_cache).
 pub fn clear() {
+    TALL_SCALE_CACHE.with(|c| c.borrow_mut().clear());
     STATE.with(|s| {
         s.borrow_mut().atlases.clear();
     });
