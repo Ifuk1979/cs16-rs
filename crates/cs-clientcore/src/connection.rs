@@ -23,7 +23,7 @@ use cs_proto48::bitbuf::MsgWriter;
 use cs_proto48::crypto::{com_munge2, md5_digest, md5_digest_hex};
 use cs_proto48::delta::{GoldSrcClientData, GoldSrcEntityState, GoldSrcUserCmd, GoldSrcWeaponData};
 use cs_proto48::handshake::{
-    OobPacket, default_cs16_protinfo, default_cs16_userinfo, encode_connect_48,
+    OobPacket, default_cs16_protinfo, default_cs16_userinfo, encode_connect_protocol,
     encode_getchallenge, lan_steam_auth_ticket, parse_oob_packet,
 };
 use cs_proto48::info::InfoString;
@@ -199,6 +199,9 @@ pub struct Connection<T: PacketTransport> {
     ctx: SvcParseContext,
     splits: SplitPacketAssembler,
     challenge: u32,
+    /// CN build: protocol number sent in the `connect` handshake (48 normally;
+    /// 49 on the automatic retry after a protocol-mismatch rejection).
+    protocol_version: u32,
     /// When the current connectionless handshake packet was last sent; `None` sends it on the
     /// next pump.
     handshake_sent_at: Option<f64>,
@@ -311,6 +314,7 @@ impl<T: PacketTransport> Connection<T> {
             ctx: SvcParseContext::new(),
             splits: SplitPacketAssembler::default(),
             challenge: 0,
+            protocol_version: 48,
             handshake_sent_at: None,
             next_send_at: f64::NEG_INFINITY,
             server_info: None,
@@ -386,6 +390,7 @@ impl<T: PacketTransport> Connection<T> {
         self.userinfos.clear();
         self.forget_map();
         self.challenge = 0;
+        self.protocol_version = 48;
         self.next_send_at = f64::NEG_INFINITY;
         self.state = ConnState::AwaitChallenge;
         self.handshake_sent_at = None;
@@ -439,7 +444,8 @@ impl<T: PacketTransport> Connection<T> {
                     let packet = if self.state == ConnState::AwaitChallenge {
                         encode_getchallenge(true)
                     } else {
-                        encode_connect_48(
+                        encode_connect_protocol(
+                            self.protocol_version,
                             self.challenge,
                             &default_cs16_protinfo(&self.cfg.cdkey_md5_hex),
                             &self.userinfo,
@@ -1487,7 +1493,30 @@ impl<T: PacketTransport> Connection<T> {
                     ConnState::AwaitChallenge | ConnState::AwaitConnection
                 ) =>
             {
-                self.state = ConnState::Rejected(reason.trim_end_matches('\n').to_string());
+                let reason = reason.trim_end_matches('\n').to_string();
+                // CN build: 48 -> 49 retry framework. On a protocol-mismatch style
+                // rejection of the protocol-48 attempt, retry once announcing
+                // protocol 49. This only changes the announced number; protocol 49
+                // emulator ticket/HWID authentication is NOT implemented, so such
+                // servers may still reject. Both attempts are printed for diagnosis.
+                let lower = reason.to_ascii_lowercase();
+                if self.protocol_version == 48
+                    && self.state == ConnState::AwaitConnection
+                    && (lower.contains("protocol") || lower.contains("version"))
+                {
+                    self.print(format!(
+                        "[cn] protocol 48 rejected ({reason}); retrying once with protocol 49"
+                    ));
+                    self.protocol_version = 49;
+                    self.challenge = 0;
+                    self.handshake_sent_at = None;
+                    self.state = ConnState::AwaitChallenge;
+                } else {
+                    if self.protocol_version == 49 {
+                        self.print(format!("[cn] protocol 49 also rejected ({reason})"));
+                    }
+                    self.state = ConnState::Rejected(reason);
+                }
             }
             // `S2C_CONNREJECT` (retail `swds.dll`): the only reply is `BADPASSWORD`, which the
             // client prints as "Invalid server password." and opens its password prompt for.

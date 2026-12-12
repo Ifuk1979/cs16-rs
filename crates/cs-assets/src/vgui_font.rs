@@ -1624,6 +1624,12 @@ pub fn metric_fallback_candidates(
     }
 }
 
+/// CN build: embedded Noto Sans CJK SC (downloaded by `build.rs`, SIL OFL 1.1).
+/// Empty when the build-time download failed.
+pub fn embedded_cjk_font_bytes() -> &'static [u8] {
+    include_bytes!(concat!(env!("OUT_DIR"), "/NotoSansCJKsc-Regular.otf"))
+}
+
 /// Resolve the TrueType font bytes named by a `SchemeFontVariant`, preferring exact VFS/OS fonts
 /// and falling back to Linux/free metric-compatible fonts (Wine Tahoma, Liberation, Arimo/Cousine,
 /// DejaVu) or VFS-bundled fallback fonts on `wasm32`.
@@ -1660,6 +1666,15 @@ pub fn resolve_font_bytes(
                 }
             }
         }
+    }
+
+    // CN build: prefer the embedded CJK font for every non-symbol scheme family.
+    // The stock resolution finds Tahoma/Verdana/etc. on Windows, which have no CJK
+    // glyphs, so Chinese menu/HUD text rendered as tofu boxes. Noto Sans CJK also
+    // covers Latin, so this is safe for mixed text. CustomFontFiles above still win.
+    let embedded = embedded_cjk_font_bytes();
+    if !embedded.is_empty() {
+        return Ok((embedded.to_vec(), "embedded:NotoSansCJKsc".to_string()));
     }
 
     let candidates = metric_fallback_candidates(&lower, bold, italic);

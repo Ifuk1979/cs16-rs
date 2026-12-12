@@ -138,10 +138,24 @@ pub fn encode_connect_48(
     userinfo: &InfoString,
     auth_ticket: &[u8],
 ) -> Vec<u8> {
+    encode_connect_protocol(PROTOCOL_VERSION, challenge, protinfo, userinfo, auth_ticket)
+}
+
+/// CN build: `connect <protocol> ...` with an explicit protocol number, used by the
+/// 48 -> 49 retry framework. Note: protocol 49 servers may additionally require
+/// emulator ticket/HWID authentication, which this does NOT implement; sending the
+/// number alone may still be rejected.
+pub fn encode_connect_protocol(
+    protocol: u32,
+    challenge: u32,
+    protinfo: &InfoString,
+    userinfo: &InfoString,
+    auth_ticket: &[u8],
+) -> Vec<u8> {
     let mut w = MsgWriter::with_capacity(512);
     w.write_i32(CONNECTIONLESS_HEADER);
     let line = format!(
-        "connect {PROTOCOL_VERSION} {challenge} \"{}\" \"{}\"\n",
+        "connect {protocol} {challenge} \"{}\" \"{}\"\n",
         protinfo.to_wire_string(),
         userinfo.to_wire_string()
     );

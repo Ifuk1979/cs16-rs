@@ -1423,6 +1423,12 @@ impl Cs16App {
     /// Loads the favourites once, persists them after every change, and opens
     /// `DialogServerPassword` for a password-protected server picked in the Server Browser.
     fn service_server_browser(&mut self) {
+        // CN build: wire the server browser to the `master_server` cvar (was hardcoded
+        // to 127.0.0.1:27010 in the UI and never read the cvar).
+        let master = self.cvars.get_str("master_server").trim().to_string();
+        if !master.is_empty() {
+            self.menu_ui.server_browser.master_addr = master;
+        }
         if !self.favorites_loaded {
             self.favorites_loaded = true;
             if let Ok(text) = std::fs::read_to_string(self.server_browser_config_path()) {
@@ -3723,7 +3729,7 @@ impl Cs16App {
                 cl_bob: finite_or(self.cvars.get_f32("cl_bob"), 0.01),
                 cl_bobcycle: finite_or(self.cvars.get_f32("cl_bobcycle"), 0.8),
                 cl_bobup: finite_or(self.cvars.get_f32("cl_bobup"), 0.5),
-                cl_rollangle: finite_or(self.cvars.get_f32("cl_rollangle"), 2.0),
+                cl_rollangle: finite_or(self.cvars.get_f32("cl_rollangle"), 0.0),
                 cl_rollspeed: finite_or(self.cvars.get_f32("cl_rollspeed"), 200.0),
                 cl_viewmodel_lag: finite_or(self.cvars.get_f32("cl_viewmodel_lag"), 0.0),
                 cl_weather: cl_weather_i > 0,

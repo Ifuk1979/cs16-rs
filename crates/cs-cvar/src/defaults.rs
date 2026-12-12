@@ -245,7 +245,7 @@ pub fn register_default_cvars(reg: &mut CVarRegistry) {
     );
     reg.register(
         "cl_language",
-        "english",
+        "schinese",
         arch,
         "Client localization language (english, russian, german, ...)",
     );
@@ -593,7 +593,7 @@ pub fn register_default_cvars(reg: &mut CVarRegistry) {
         arch,
         "Enable ray-traced 1-bounce indirect radiosity and contact AO when r_rtx > 0 (0 or 1)",
     );
-    reg.register("cl_bob", "0.01", arch, "View bobbing amplitude");
+    reg.register("cl_bob", "0", arch, "View bobbing amplitude");
     reg.register(
         "cl_bobcycle",
         "0.8",
@@ -1521,7 +1521,7 @@ pub fn register_default_cvars(reg: &mut CVarRegistry) {
     );
     reg.register(
         "master_server",
-        "127.0.0.1:27010",
+        "ms.cs16.net:27010",
         arch,
         "Master server host:port for server browser",
     );
@@ -2541,7 +2541,7 @@ pub fn register_default_cvars(reg: &mut CVarRegistry) {
     );
     reg.register(
         "r_refdll",
-        "auto",
+        "dx12",
         arch,
         "Renderer GPU backend selector (auto/vulkan/dx12/metal/gl)",
     );

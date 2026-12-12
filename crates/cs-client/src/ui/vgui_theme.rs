@@ -180,6 +180,23 @@ fn install_vgui_fonts(ctx: &egui::Context) {
         }
     }
 
+    // CN build: register the embedded CJK font as fallback (appended, so the
+    // proportional/mono primaries above still win for Latin glyphs).
+    let cjk = cs_assets::vgui_font::embedded_cjk_font_bytes();
+    if !cjk.is_empty() {
+        fonts.font_data.insert(
+            "cn_cjk".to_owned(),
+            std::sync::Arc::new(egui::FontData::from_owned(cjk.to_vec())),
+        );
+        for family in [FontFamily::Proportional, FontFamily::Monospace] {
+            fonts
+                .families
+                .entry(family)
+                .or_default()
+                .push("cn_cjk".to_owned());
+        }
+    }
+
     ctx.set_fonts(fonts);
 }
 

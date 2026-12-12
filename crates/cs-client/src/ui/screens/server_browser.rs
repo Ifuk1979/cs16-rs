@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 #[cfg(not(target_arch = "wasm32"))]
-use std::net::{SocketAddr, UdpSocket};
+use std::net::{SocketAddr, ToSocketAddrs, UdpSocket};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, TryRecvError};
 use std::sync::{Arc, Mutex};
@@ -405,7 +405,7 @@ impl Default for ServerBrowserUi {
             spectate: Vec::new(),
             lan: Vec::new(),
             friends: Vec::new(),
-            master_addr: "127.0.0.1:27010".to_string(),
+            master_addr: "ms.cs16.net:27010".to_string(),
             list_state: VguiListPanelState {
                 columns: vec![
                     ListColumn {
@@ -952,7 +952,13 @@ impl ServerBrowserUi {
         };
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let Ok(master) = self.master_addr.parse::<SocketAddr>() else {
+            // CN build: accept hostnames (e.g. ms.cs16.net:27010), not only IP literals.
+            let Some(master) = self
+                .master_addr
+                .to_socket_addrs()
+                .ok()
+                .and_then(|mut it| it.next())
+            else {
                 self.stop_refresh();
                 if spectate_only {
                     self.spectate.clear();
