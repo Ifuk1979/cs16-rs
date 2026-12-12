@@ -1,0 +1,58 @@
+name: Build CN
+
+on:
+  push:
+    branches: [cn]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.0"
+          targets: x86_64-pc-windows-msvc
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: windows-cn-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            windows-cn-
+
+      - name: Build cs-client (release)
+        run: cargo build --locked --release --target x86_64-pc-windows-msvc -p cs-client
+
+      - name: Stage package
+        shell: bash
+        run: |
+          set -euo pipefail
+          STAGE="cs16-rs-CN-windows-x86_64"
+          mkdir -p "$STAGE"
+          cp target/x86_64-pc-windows-msvc/release/cs-client.exe "$STAGE/"
+          cp -R configs "$STAGE/configs"
+          cp -R mods "$STAGE/mods"
+          cp README.md LICENSE CN_README.md "$STAGE/"
+          powershell.exe -NoProfile -Command "Compress-Archive -Path '$STAGE' -DestinationPath 'cs16-rs-CN-windows-x86_64.zip' -Force"
+          ls -lh cs16-rs-CN-windows-x86_64.zip
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: cn-build-${{ github.run_number }}
+          name: cs16-rs 中文版 build ${{ github.run_number }}
+          files: cs16-rs-CN-windows-x86_64.zip
